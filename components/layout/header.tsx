@@ -22,12 +22,12 @@ import { createClient } from "@/lib/supabase/client"
 import { ADMIN_MASTER_EMAIL } from "@/lib/constants"
 
 const navLinks = [
-  { href: "#problema", label: "O Problema" },
-  { href: "#solucao", label: "A Solução" },
-  { href: "#como-funciona", label: "Como Funciona" },
-  { href: "#impacto", label: "Impacto" },
-  { href: "/mapa", label: "Rede Logística" },
-  { href: "/aspectos-legais", label: "Lei nº 15.224" },
+  { href: "/#problema", id: "problema", label: "O Problema" },
+  { href: "/#solucao", id: "solucao", label: "A Solução" },
+  { href: "/#como-funciona", id: "como-funciona", label: "Como Funciona" },
+  { href: "/#impacto", id: "impacto", label: "Impacto" },
+  { href: "/#rede-logistica", id: "rede-logistica", label: "Rede Logística" },
+  { href: "/#legislacao", id: "legislacao", label: "Lei nº 15.224" },
 ]
 
 export function Header() {
@@ -135,6 +135,24 @@ export function Header() {
   const portalHref = isAdmin ? "/admin" : "/dashboard"
   const portalLabel = isAdmin ? "Painel Admin" : "Meu Painel"
 
+  const handleNavClick = (e: React.MouseEvent<HTMLAnchorElement>, href: string, targetId?: string) => {
+    soundManager.playClick()
+    setMobileMenuOpen(false)
+
+    if (targetId) {
+      if (typeof window !== "undefined") {
+        if (window.location.pathname === "/") {
+          e.preventDefault()
+          const element = document.getElementById(targetId)
+          if (element) {
+            element.scrollIntoView({ behavior: "smooth", block: "start" })
+            window.history.pushState(null, "", `#${targetId}`)
+          }
+        }
+      }
+    }
+  }
+
   return (
     <>
       {/* Barra de Progresso Cinematográfica no Topo */}
@@ -191,8 +209,8 @@ export function Header() {
                 key={link.href}
                 href={link.href}
                 onMouseEnter={() => soundManager.playHover()}
-                onClick={() => soundManager.playClick()}
-                className="text-xs font-medium text-slate-300 px-3 py-1.5 rounded-full transition-all hover:text-white hover:bg-white/10"
+                onClick={(e) => handleNavClick(e, link.href, link.id)}
+                className="text-xs font-medium text-slate-300 px-3 py-1.5 rounded-full transition-all hover:text-white hover:bg-white/10 cursor-pointer"
               >
                 {link.label}
               </Link>
@@ -310,8 +328,8 @@ export function Header() {
                 <Link
                   key={link.href}
                   href={link.href}
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="text-sm font-medium text-slate-200 px-3 py-2 rounded-xl hover:bg-white/10 transition-colors"
+                  onClick={(e) => handleNavClick(e, link.href, link.id)}
+                  className="text-sm font-medium text-slate-200 px-3 py-2 rounded-xl hover:bg-white/10 transition-colors cursor-pointer"
                 >
                   {link.label}
                 </Link>

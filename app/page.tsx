@@ -79,6 +79,27 @@ export default function HomePage() {
     loadMetrics()
   }, [])
 
+  // Gerenciamento de scroll para âncoras na montagem ou mudança de hash
+  useEffect(() => {
+    const scrollToHash = () => {
+      if (typeof window !== "undefined" && window.location.hash) {
+        const id = window.location.hash.replace("#", "")
+        const el = document.getElementById(id)
+        if (el) {
+          el.scrollIntoView({ behavior: "smooth", block: "start" })
+        }
+      }
+    }
+
+    const timer = setTimeout(scrollToHash, 150)
+    window.addEventListener("hashchange", scrollToHash)
+
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener("hashchange", scrollToHash)
+    }
+  }, [])
+
   const steps = [
     {
       num: "01",
@@ -230,7 +251,7 @@ export default function HomePage() {
         {/* ========================================================================= */}
         {/* 2. SEÇÃO O PROBLEMA — O PARADOXO DO DESPERDÍCIO NO BRASIL                 */}
         {/* ========================================================================= */}
-        <section id="problema" className="py-24 sm:py-36 bg-[#052E24] text-white relative overflow-hidden border-t border-b border-white/10">
+        <section id="problema" className="scroll-mt-28 py-24 sm:py-36 bg-[#052E24] text-white relative overflow-hidden border-t border-b border-white/10">
           <div className="absolute inset-0 tech-grid-dark opacity-20 pointer-events-none" />
           <div className="absolute -top-40 right-10 w-96 h-96 bg-emerald-500/10 rounded-full blur-[140px] pointer-events-none" />
 
@@ -308,7 +329,7 @@ export default function HomePage() {
         {/* ========================================================================= */}
         {/* 3. SEÇÃO A SOLUÇÃO FOOD CYCLE — O FLUXO CONECTADO                         */}
         {/* ========================================================================= */}
-        <section id="solucao" className="py-24 sm:py-36 bg-[#071B17] text-white relative overflow-hidden">
+        <section id="solucao" className="scroll-mt-28 py-24 sm:py-36 bg-[#071B17] text-white relative overflow-hidden">
           <div className="absolute inset-0 tech-grid-dark opacity-25 pointer-events-none" />
           <div className="container relative mx-auto px-4 sm:px-6 lg:px-8 max-w-6xl">
             
@@ -471,7 +492,7 @@ export default function HomePage() {
         {/* ========================================================================= */}
         {/* 4. SEÇÃO COMO FUNCIONA — SCROLLYTELLING & 4 ETAPAS                        */}
         {/* ========================================================================= */}
-        <section id="como-funciona" className="py-24 sm:py-36 bg-[#052E24] text-white relative overflow-hidden border-t border-b border-white/10">
+        <section id="como-funciona" className="scroll-mt-28 py-24 sm:py-36 bg-[#052E24] text-white relative overflow-hidden border-t border-b border-white/10">
           <div className="container relative mx-auto px-4 sm:px-6 lg:px-8 max-w-6xl">
             
             <div className="max-w-3xl mb-16">
@@ -541,7 +562,7 @@ export default function HomePage() {
         {/* ========================================================================= */}
         {/* 5. SEÇÃO IMPACTO SOCIAL — DADOS REAIS DO SUPABASE                         */}
         {/* ========================================================================= */}
-        <section id="impacto" className="py-24 sm:py-36 bg-[#071B17] text-white relative overflow-hidden">
+        <section id="impacto" className="scroll-mt-28 py-24 sm:py-36 bg-[#071B17] text-white relative overflow-hidden">
           <div className="container relative mx-auto px-4 sm:px-6 lg:px-8 max-w-6xl">
             
             <div className="flex flex-col lg:flex-row items-start lg:items-end justify-between gap-6 mb-16">
@@ -612,7 +633,7 @@ export default function HomePage() {
         {/* ========================================================================= */}
         {/* 6. SEÇÃO MAPA E LOGÍSTICA — PREVIEW INTERATIVO DA REDE                    */}
         {/* ========================================================================= */}
-        <section className="py-24 sm:py-36 bg-[#052E24] text-white relative overflow-hidden border-t border-b border-white/10">
+        <section id="rede-logistica" className="scroll-mt-28 py-24 sm:py-36 bg-[#052E24] text-white relative overflow-hidden border-t border-b border-white/10">
           <div className="container relative mx-auto px-4 sm:px-6 lg:px-8 max-w-6xl">
             
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
@@ -709,7 +730,7 @@ export default function HomePage() {
         {/* ========================================================================= */}
         {/* 7. SEÇÃO LEGISLAÇÃO E ODS 2 — MARCO INSTITUCIONAL                         */}
         {/* ========================================================================= */}
-        <section className="py-24 sm:py-36 bg-[#071B17] text-white relative overflow-hidden">
+        <section id="legislacao" className="scroll-mt-28 py-24 sm:py-36 bg-[#071B17] text-white relative overflow-hidden">
           <div className="container relative mx-auto px-4 sm:px-6 lg:px-8 max-w-6xl">
             
             <div className="max-w-3xl mb-16">
