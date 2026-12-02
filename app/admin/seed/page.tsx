@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { createClient } from "@/lib/supabase/client"
 import { broadcastMetricsUpdate } from "@/lib/donation-metrics"
 import { logAdminAudit } from "@/lib/admin-audit"
@@ -32,7 +32,6 @@ const EMPRESAS_SEED = [
     estado: "SP",
     cep: "01310-100",
     nivel_selo: "ouro" as const,
-    data_adesao_selo: new Date().toISOString(),
   },
   {
     razao_social: "Distribuidora Alimentos do Norte S.A.",
@@ -43,7 +42,6 @@ const EMPRESAS_SEED = [
     estado: "AM",
     cep: "69005-010",
     nivel_selo: "prata" as const,
-    data_adesao_selo: new Date().toISOString(),
   },
   {
     razao_social: "Frigorífico Central Pecuária Ltda",
@@ -54,7 +52,6 @@ const EMPRESAS_SEED = [
     estado: "MS",
     cep: "79002-001",
     nivel_selo: "aderente" as const,
-    data_adesao_selo: new Date().toISOString(),
   },
   {
     razao_social: "Padaria & Confeitaria Horizonte ME",
@@ -65,7 +62,6 @@ const EMPRESAS_SEED = [
     estado: "MG",
     cep: "30160-010",
     nivel_selo: "aderente" as const,
-    data_adesao_selo: new Date().toISOString(),
   },
   {
     razao_social: "Cooperativa Agro Sul Ltda",
@@ -76,7 +72,6 @@ const EMPRESAS_SEED = [
     estado: "RS",
     cep: "90160-090",
     nivel_selo: "ouro" as const,
-    data_adesao_selo: new Date().toISOString(),
   },
   {
     razao_social: "Restaurante Industrial Nexo S.A.",
@@ -87,7 +82,6 @@ const EMPRESAS_SEED = [
     estado: "PR",
     cep: "80020-310",
     nivel_selo: "prata" as const,
-    data_adesao_selo: new Date().toISOString(),
   },
   {
     razao_social: "Hortifrutti Frescor do Campo Ltda",
@@ -98,7 +92,6 @@ const EMPRESAS_SEED = [
     estado: "SP",
     cep: "13010-211",
     nivel_selo: "ouro" as const,
-    data_adesao_selo: new Date().toISOString(),
   },
   {
     razao_social: "Laticínios Vale Verde S.A.",
@@ -109,7 +102,6 @@ const EMPRESAS_SEED = [
     estado: "MG",
     cep: "36010-000",
     nivel_selo: "ouro" as const,
-    data_adesao_selo: new Date().toISOString(),
   },
 ]
 
@@ -194,32 +186,84 @@ const INSTITUICOES_SEED = [
   },
 ]
 
+const SEED_EMPRESA_CNPJS = EMPRESAS_SEED.map((e) => e.cnpj)
+const SEED_INSTITUICAO_CNPJS = INSTITUICOES_SEED.map((i) => i.cnpj)
+
 type SeedStep = {
   label: string
   status: "pending" | "running" | "done" | "error"
   count?: number
 }
 
+const INITIAL_STEPS: SeedStep[] = [
+  { label: "Inserir empresas doadoras de demonstração", status: "pending" },
+  { label: "Inserir instituições beneficiárias de demonstração", status: "pending" },
+  { label: "Gerar lotes de doação variados", status: "pending" },
+  { label: "Registrar log de auditoria", status: "pending" },
+  { label: "Transmitir atualização em tempo real", status: "pending" },
+]
+
 export default function SeedPage() {
-  const [steps, setSteps] = useState<SeedStep[]>([
-    { label: "Inserir empresas doadoras de demonstração", status: "pending" },
-    { label: "Inserir instituições beneficiárias de demonstração", status: "pending" },
-    { label: "Gerar lotes de doação variados", status: "pending" },
-    { label: "Registrar log de auditoria", status: "pending" },
-    { label: "Transmitir atualização em tempo real", status: "pending" },
-  ])
+  const [steps, setSteps] = useState<SeedStep[]>(INITIAL_STEPS)
   const [running, setRunning] = useState(false)
   const [done, setDone] = useState(false)
   const [clearing, setClearing] = useState(false)
+  const [erroOperacao, setErroOperacao] = useState<string | null>(null)
+  const [contagemBanco, setContagemBanco] = useState<{
+    empresas: number
+    instituicoes: number
+    doacoes: number
+  }>({ empresas: 0, instituicoes: 0, doacoes: 0 })
 
   const updateStep = (index: number, patch: Partial<SeedStep>) => {
-    setSteps(prev => prev.map((s, i) => i === index ? { ...s, ...patch } : s))
+    setSteps((prev) => prev.map((s, i) => (i === index ? { ...s, ...patch } : s)))
   }
+
+  const carregarContagemSeed = useCallback(async () => {
+    try {
+      const supabase = createClient()
+      const [empRes, instRes] = await Promise.all([
+        supabase.from("empresas").select("id").in("cnpj", SEED_EMPRESA_CNPJS),
+        supabase.from("instituicoes").select("id").in("cnpj", SEED_INSTITUICAO_CNPJS),
+      ])
+
+      const empIds = (empRes.data || []).map((e) => e.id)
+
+      const { data: descDoacoes } = await supabase
+        .from("doacoes")
+        .select("id")
+        .ilike("descricao", "%Demonstração PNCPDA%")
+
+      let empDoacoes: { id: number }[] = []
+      if (empIds.length > 0) {
+        const { data } = await supabase.from("doacoes").select("id").in("empresa_id", empIds)
+        empDoacoes = data || []
+      }
+
+      const uniqueDoacoes = new Set([
+        ...(descDoacoes || []).map((d) => d.id),
+        ...empDoacoes.map((d) => d.id),
+      ])
+
+      setContagemBanco({
+        empresas: empIds.length,
+        instituicoes: (instRes.data || []).length,
+        doacoes: uniqueDoacoes.size,
+      })
+    } catch (e) {
+      console.warn("Erro ao consultar contagem da seed:", e)
+    }
+  }, [])
+
+  useEffect(() => {
+    carregarContagemSeed()
+  }, [carregarContagemSeed])
 
   const handleSeed = async () => {
     setRunning(true)
     setDone(false)
-    setSteps(prev => prev.map(s => ({ ...s, status: "pending" })))
+    setErroOperacao(null)
+    setSteps(INITIAL_STEPS.map((s) => ({ ...s, status: "pending", count: undefined })))
 
     const supabase = createClient()
     let empresaIds: number[] = []
@@ -229,14 +273,17 @@ export default function SeedPage() {
       // ── STEP 0: Empresas ──────────────────────────────────────────────────
       updateStep(0, { status: "running" })
 
-      // Upsert/Insert tolerante: busca se já existem ou insere novos
-      const { data: empExistentes } = await supabase
+      const { data: empExistentes, error: empSelErr } = await supabase
         .from("empresas")
         .select("id, cnpj")
-        .in("cnpj", EMPRESAS_SEED.map(e => e.cnpj))
+        .in("cnpj", SEED_EMPRESA_CNPJS)
+      if (empSelErr) throw new Error(`Empresas (consulta): ${empSelErr.message}`)
 
-      const cnpjsCadastrados = new Set((empExistentes || []).map(e => e.cnpj))
-      const empresasParaInserir = EMPRESAS_SEED.filter(e => !cnpjsCadastrados.has(e.cnpj))
+      const cnpjsCadastrados = new Set((empExistentes || []).map((e) => e.cnpj))
+      const dataAdesao = new Date().toISOString()
+      const empresasParaInserir = EMPRESAS_SEED.filter((e) => !cnpjsCadastrados.has(e.cnpj)).map(
+        (e) => ({ ...e, data_adesao_selo: dataAdesao })
+      )
 
       if (empresasParaInserir.length > 0) {
         const { data: empData, error: empErr } = await supabase
@@ -245,24 +292,25 @@ export default function SeedPage() {
           .select("id")
         if (empErr) throw new Error(`Empresas: ${empErr.message}`)
         empresaIds = [
-          ...(empExistentes || []).map(e => e.id),
-          ...(empData || []).map(e => e.id),
+          ...(empExistentes || []).map((e) => e.id),
+          ...(empData || []).map((e) => e.id),
         ]
       } else {
-        empresaIds = (empExistentes || []).map(e => e.id)
+        empresaIds = (empExistentes || []).map((e) => e.id)
       }
-      updateStep(0, { status: "done", count: empresaIds.length })
+      updateStep(0, { status: "done", count: empresasParaInserir.length })
 
       // ── STEP 1: Instituições ──────────────────────────────────────────────
       updateStep(1, { status: "running" })
 
-      const { data: instExistentes } = await supabase
+      const { data: instExistentes, error: instSelErr } = await supabase
         .from("instituicoes")
         .select("id, cnpj")
-        .in("cnpj", INSTITUICOES_SEED.map(i => i.cnpj))
+        .in("cnpj", SEED_INSTITUICAO_CNPJS)
+      if (instSelErr) throw new Error(`Instituições (consulta): ${instSelErr.message}`)
 
-      const cnpjsInstCadastrados = new Set((instExistentes || []).map(i => i.cnpj))
-      const instParaInserir = INSTITUICOES_SEED.filter(i => !cnpjsInstCadastrados.has(i.cnpj))
+      const cnpjsInstCadastrados = new Set((instExistentes || []).map((i) => i.cnpj))
+      const instParaInserir = INSTITUICOES_SEED.filter((i) => !cnpjsInstCadastrados.has(i.cnpj))
 
       if (instParaInserir.length > 0) {
         const { data: instData, error: instErr } = await supabase
@@ -271,18 +319,17 @@ export default function SeedPage() {
           .select("id")
         if (instErr) throw new Error(`Instituições: ${instErr.message}`)
         instituicaoIds = [
-          ...(instExistentes || []).map(i => i.id),
-          ...(instData || []).map(i => i.id),
+          ...(instExistentes || []).map((i) => i.id),
+          ...(instData || []).map((i) => i.id),
         ]
       } else {
-        instituicaoIds = (instExistentes || []).map(i => i.id)
+        instituicaoIds = (instExistentes || []).map((i) => i.id)
       }
-      updateStep(1, { status: "done", count: instituicaoIds.length })
+      updateStep(1, { status: "done", count: instParaInserir.length })
 
       // ── STEP 2: Lotes de doação ───────────────────────────────────────────
       updateStep(2, { status: "running" })
 
-      // Enums válidos segundo o schema.sql
       const categoriasValidas = [
         "proteina",
         "graos_cereais",
@@ -362,7 +409,6 @@ export default function SeedPage() {
           empresas_cadastradas: empresaIds.length,
           instituicoes_cadastradas: instituicaoIds.length,
           lotes_gerados: (loteData || []).length,
-          timestamp: new Date().toISOString(),
           origem: "Painel Admin → Seed Acadêmico",
         },
       })
@@ -370,17 +416,19 @@ export default function SeedPage() {
 
       // ── STEP 4: Realtime broadcast ────────────────────────────────────────
       updateStep(4, { status: "running" })
-      await broadcastMetricsUpdate()
+      await broadcastMetricsUpdate("Carga de demonstração (Seed TCC) inserida pelo administrador")
       updateStep(4, { status: "done" })
 
       setDone(true)
+      await carregarContagemSeed()
       toast.success("🌱 Seed concluído com sucesso!", {
         description: `${empresaIds.length} empresas, ${instituicaoIds.length} instituições e ${(loteData || []).length} lotes prontos para a banca.`,
       })
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err)
+      setErroOperacao(msg)
       toast.error("Erro durante o seed", { description: msg })
-      setSteps(prev => prev.map(s => s.status === "running" ? { ...s, status: "error" } : s))
+      setSteps((prev) => prev.map((s) => (s.status === "running" ? { ...s, status: "error" } : s)))
     } finally {
       setRunning(false)
     }
@@ -388,75 +436,181 @@ export default function SeedPage() {
 
   const handleClear = async () => {
     setClearing(true)
+    setErroOperacao(null)
     const supabase = createClient()
+
     try {
-      await supabase.from("doacoes").delete().like("descricao", "%Demonstração PNCPDA TCC%")
-      await supabase.from("instituicoes").delete().in("cnpj", INSTITUICOES_SEED.map(i => i.cnpj))
-      await supabase.from("empresas").delete().in("cnpj", EMPRESAS_SEED.map(e => e.cnpj))
-      await logAdminAudit({
-        acao: "LIMPAR_SEED_DEMONSTRACAO",
-        entidade: "seed",
-        detalhes: { origem: "Painel Admin → Seed" },
-      })
-      await broadcastMetricsUpdate()
+      // 1. Localiza IDs das empresas de demonstração
+      const { data: empSeedRows, error: empFindErr } = await supabase
+        .from("empresas")
+        .select("id")
+        .in("cnpj", SEED_EMPRESA_CNPJS)
+      if (empFindErr) throw new Error(`Erro ao buscar empresas da seed: ${empFindErr.message}`)
+
+      const empIds = (empSeedRows || []).map((e) => e.id)
+
+      // 2. Remove doações ligadas às empresas da seed + doações marcadas na descrição
+      let totalLotesRemovidos = 0
+
+      if (empIds.length > 0) {
+        const { data: delByEmp, error: errDelEmpDoacoes } = await supabase
+          .from("doacoes")
+          .delete()
+          .in("empresa_id", empIds)
+          .select("id")
+        if (errDelEmpDoacoes) {
+          throw new Error(`Erro ao excluir lotes vinculados às empresas da seed: ${errDelEmpDoacoes.message}`)
+        }
+        totalLotesRemovidos += (delByEmp || []).length
+      }
+
+      const { data: delByDesc, error: errDelDesc } = await supabase
+        .from("doacoes")
+        .delete()
+        .ilike("descricao", "%Demonstração PNCPDA%")
+        .select("id")
+      if (errDelDesc) {
+        throw new Error(`Erro ao excluir lotes pela descrição: ${errDelDesc.message}`)
+      }
+      totalLotesRemovidos += (delByDesc || []).length
+
+      // 3. Remove instituições da seed
+      const { data: delInst, error: errDelInst } = await supabase
+        .from("instituicoes")
+        .delete()
+        .in("cnpj", SEED_INSTITUICAO_CNPJS)
+        .select("id")
+      if (errDelInst) {
+        throw new Error(`Erro ao excluir instituições da seed: ${errDelInst.message}`)
+      }
+
+      // 4. Remove empresas da seed
+      const { data: delEmp, error: errDelEmp } = await supabase
+        .from("empresas")
+        .delete()
+        .in("cnpj", SEED_EMPRESA_CNPJS)
+        .select("id")
+      if (errDelEmp) {
+        throw new Error(`Erro ao excluir empresas da seed: ${errDelEmp.message}`)
+      }
+
+      const totalInstRemovidas = (delInst || []).length
+      const totalEmpRemovidas = (delEmp || []).length
+      const totalGeral = totalLotesRemovidos + totalInstRemovidas + totalEmpRemovidas
+
+      if (totalGeral === 0) {
+        toast.info("Nenhum dado de demonstração estava no banco para remover.")
+      } else {
+        await logAdminAudit({
+          acao: "LIMPAR_SEED_DEMONSTRACAO",
+          entidade: "seed",
+          detalhes: {
+            lotes_removidos: totalLotesRemovidos,
+            instituicoes_removidas: totalInstRemovidas,
+            empresas_removidas: totalEmpRemovidas,
+            origem: "Painel Admin → Seed",
+          },
+        })
+        await broadcastMetricsUpdate("Dados de demonstração removidos pelo administrador")
+        toast.success("🧹 Dados de demonstração excluídos!", {
+          description: `${totalEmpRemovidas} empresas, ${totalInstRemovidas} instituições e ${totalLotesRemovidos} lotes removidos do banco.`,
+        })
+      }
+
       setDone(false)
-      setSteps(prev => prev.map(s => ({ ...s, status: "pending" })))
-      toast.info("🧹 Dados de demonstração removidos.")
+      setSteps(INITIAL_STEPS.map((s) => ({ ...s, status: "pending", count: undefined })))
+      await carregarContagemSeed()
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err)
-      toast.error("Erro ao limpar seed", { description: msg })
+      setErroOperacao(msg)
+      toast.error("Não foi possível excluir os dados da seed", { description: msg })
     } finally {
       setClearing(false)
     }
   }
 
+  const handleResetStatus = async () => {
+    setDone(false)
+    setErroOperacao(null)
+    setSteps(INITIAL_STEPS.map((s) => ({ ...s, status: "pending", count: undefined })))
+    await carregarContagemSeed()
+    toast.info("Status das etapas reiniciado.")
+  }
+
   const statusIcon = (s: SeedStep["status"]) => {
     if (s === "running") return <Loader2 className="h-4 w-4 animate-spin text-purple-400" />
-    if (s === "done") return <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-    if (s === "error") return <AlertCircle className="h-4 w-4 text-red-400" />
-    return <div className="h-4 w-4 rounded-full border border-slate-600" />
+    if (s === "done") return <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+    if (s === "error") return <AlertCircle className="h-4 w-4 text-red-500" />
+    return <div className="h-4 w-4 rounded-full border border-slate-400 dark:border-slate-600" />
   }
+
+  const totalNoBanco = contagemBanco.empresas + contagemBanco.instituicoes + contagemBanco.doacoes
 
   return (
     <div className="space-y-8 max-w-3xl mx-auto">
       {/* Header */}
       <div className="flex flex-col gap-2">
-        <div className="inline-flex items-center gap-2 rounded-full bg-purple-950/80 border border-purple-800/40 px-3 py-1 text-xs font-mono text-purple-300 w-fit">
-          <Database className="h-3.5 w-3.5 text-purple-400" />
+        <div className="inline-flex items-center gap-2 rounded-full bg-purple-100 dark:bg-purple-950/80 border border-purple-300 dark:border-purple-800/40 px-3 py-1 text-xs font-mono text-purple-700 dark:text-purple-300 w-fit">
+          <Database className="h-3.5 w-3.5 text-purple-600 dark:text-purple-400" />
           Seed de Dados · Apresentação Acadêmica
         </div>
         <h1 className="text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white font-serif">
           Carga de Dados de Demonstração
         </h1>
-        <p className="text-sm text-slate-500 dark:text-slate-400">
+        <p className="text-sm text-slate-600 dark:text-slate-400">
           Popula o banco com dados realistas de empresas, instituições e lotes de doação para apresentação do TCC. Todos os registros são marcados para fácil identificação e remoção posterior.
         </p>
       </div>
 
-      {/* Stats de o que será inserido */}
-      <div className="grid gap-4 grid-cols-3">
-        {[
-          { icon: Building2, label: "Empresas Doadoras", count: EMPRESAS_SEED.length, color: "emerald" },
-          { icon: Heart, label: "Instituições Receptoras", count: INSTITUICOES_SEED.length, color: "purple" },
-          { icon: Package, label: "Lotes de Doação", count: 24, color: "amber" },
-        ].map(({ icon: Icon, label, count, color }) => (
-          <div key={label} className={`rounded-2xl border border-${color}-900/40 bg-${color}-950/20 p-5 text-center`}>
-            <Icon className={`h-6 w-6 mx-auto mb-2 text-${color}-400`} />
-            <p className="text-2xl font-black text-white font-mono">{count}</p>
-            <p className="text-xs text-slate-400 mt-1">{label}</p>
-          </div>
-        ))}
+      {/* Stats de o que será inserido e o que existe agora no banco */}
+      <div className="grid gap-4 grid-cols-1 sm:grid-cols-3">
+        <div className="rounded-2xl border border-emerald-200 dark:border-emerald-900/40 bg-emerald-50/70 dark:bg-emerald-950/20 p-5 text-center">
+          <Building2 className="h-6 w-6 mx-auto mb-2 text-emerald-600 dark:text-emerald-400" />
+          <p className="text-2xl font-black text-slate-900 dark:text-white font-mono">{EMPRESAS_SEED.length}</p>
+          <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">Empresas Doadoras</p>
+          <p className="text-[11px] font-mono text-emerald-700 dark:text-emerald-400 mt-1">
+            No banco: {contagemBanco.empresas}
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-purple-200 dark:border-purple-900/40 bg-purple-50/70 dark:bg-purple-950/20 p-5 text-center">
+          <Heart className="h-6 w-6 mx-auto mb-2 text-purple-600 dark:text-purple-400" />
+          <p className="text-2xl font-black text-slate-900 dark:text-white font-mono">{INSTITUICOES_SEED.length}</p>
+          <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">Instituições Receptoras</p>
+          <p className="text-[11px] font-mono text-purple-700 dark:text-purple-400 mt-1">
+            No banco: {contagemBanco.instituicoes}
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-amber-200 dark:border-amber-900/40 bg-amber-50/70 dark:bg-amber-950/20 p-5 text-center">
+          <Package className="h-6 w-6 mx-auto mb-2 text-amber-600 dark:text-amber-400" />
+          <p className="text-2xl font-black text-slate-900 dark:text-white font-mono">24</p>
+          <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">Lotes de Doação</p>
+          <p className="text-[11px] font-mono text-amber-700 dark:text-amber-400 mt-1">
+            No banco: {contagemBanco.doacoes}
+          </p>
+        </div>
       </div>
+
+      {erroOperacao && (
+        <div className="rounded-2xl border border-red-400/50 bg-red-500/10 p-4 text-xs text-red-600 dark:text-red-300 flex items-start gap-2.5">
+          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+          <div>
+            <p className="font-bold">Erro ao operar no Supabase:</p>
+            <p className="mt-0.5 font-mono">{erroOperacao}</p>
+          </div>
+        </div>
+      )}
 
       {/* Progresso */}
       <div className="rounded-2xl border border-slate-200 dark:border-emerald-950/60 bg-white dark:bg-[#071B17]/80 p-6 space-y-4">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-            <ShieldCheck className="h-4 w-4 text-purple-400" />
+            <ShieldCheck className="h-4 w-4 text-purple-500 dark:text-purple-400" />
             Etapas de Execução
           </h2>
           {done && (
-            <span className="text-xs text-emerald-400 font-mono flex items-center gap-1">
+            <span className="text-xs text-emerald-600 dark:text-emerald-400 font-mono flex items-center gap-1">
               <CheckCircle2 className="h-3.5 w-3.5" /> Concluído
             </span>
           )}
@@ -466,11 +620,19 @@ export default function SeedPage() {
           {steps.map((step, i) => (
             <div key={i} className="flex items-center gap-3">
               {statusIcon(step.status)}
-              <span className={`text-sm flex-1 ${step.status === "done" ? "text-slate-900 dark:text-white" : step.status === "error" ? "text-red-400" : "text-slate-500 dark:text-slate-400"}`}>
+              <span
+                className={`text-sm flex-1 ${
+                  step.status === "done"
+                    ? "text-slate-900 dark:text-white font-medium"
+                    : step.status === "error"
+                    ? "text-red-500 dark:text-red-400"
+                    : "text-slate-500 dark:text-slate-400"
+                }`}
+              >
                 {step.label}
               </span>
               {step.count !== undefined && (
-                <span className="text-xs font-mono text-emerald-400 bg-emerald-950/40 px-2 py-0.5 rounded-full">
+                <span className="text-xs font-mono text-emerald-700 dark:text-emerald-400 bg-emerald-100 dark:bg-emerald-950/40 px-2 py-0.5 rounded-full">
                   +{step.count}
                 </span>
               )}
@@ -484,43 +646,49 @@ export default function SeedPage() {
         <Button
           onClick={handleSeed}
           disabled={running || clearing}
-          className="bg-emerald-600 hover:bg-emerald-500 text-white font-semibold gap-2 px-6"
+          className="bg-emerald-600 hover:bg-emerald-500 text-white font-semibold gap-2 px-6 cursor-pointer"
         >
           {running ? (
-            <><Loader2 className="h-4 w-4 animate-spin" /> Carregando dados...</>
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" /> Carregando dados...
+            </>
           ) : (
-            <><Zap className="h-4 w-4" /> Executar Seed de Demonstração</>
+            <>
+              <Zap className="h-4 w-4" /> Executar Seed de Demonstração
+            </>
           )}
         </Button>
 
-        {done && (
-          <Button
-            variant="outline"
-            onClick={handleClear}
-            disabled={clearing}
-            className="border-red-900/60 text-red-400 hover:bg-red-950/30 hover:text-red-300 gap-2"
-          >
-            {clearing ? (
-              <><Loader2 className="h-4 w-4 animate-spin" /> Limpando...</>
-            ) : (
-              <><Trash2 className="h-4 w-4" /> Limpar Dados de Demonstração</>
-            )}
-          </Button>
-        )}
+        <Button
+          variant="outline"
+          onClick={handleClear}
+          disabled={running || clearing || totalNoBanco === 0}
+          className="border-red-300 dark:border-red-900/60 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 hover:text-red-700 dark:hover:text-red-300 gap-2 cursor-pointer"
+        >
+          {clearing ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" /> Limpando...
+            </>
+          ) : (
+            <>
+              <Trash2 className="h-4 w-4" /> Limpar Dados de Demonstração ({totalNoBanco})
+            </>
+          )}
+        </Button>
 
         <Button
           variant="ghost"
-          onClick={() => setSteps(prev => prev.map(s => ({ ...s, status: "pending" })))}
-          disabled={running}
-          className="text-slate-500 dark:text-slate-400 gap-1.5"
+          onClick={handleResetStatus}
+          disabled={running || clearing}
+          className="text-slate-600 dark:text-slate-400 gap-1.5 cursor-pointer"
         >
           <RefreshCw className="h-3.5 w-3.5" /> Resetar Status
         </Button>
       </div>
 
       {/* Aviso */}
-      <div className="rounded-xl border border-amber-900/40 bg-amber-950/20 p-4 text-xs text-amber-300 leading-relaxed">
-        <strong className="text-amber-200">⚠️ Atenção:</strong> Este seed insere dados reais no banco de dados do Supabase. Use apenas em ambiente de desenvolvimento ou demonstração acadêmica. Os registros podem ser removidos pelo botão &quot;Limpar Dados de Demonstração&quot; após a apresentação.
+      <div className="rounded-xl border border-amber-300 dark:border-amber-900/40 bg-amber-50 dark:bg-amber-950/20 p-4 text-xs text-amber-800 dark:text-amber-300 leading-relaxed">
+        <strong className="text-amber-900 dark:text-amber-200">⚠️ Atenção:</strong> Este seed insere dados reais no banco de dados do Supabase. Use apenas em ambiente de desenvolvimento ou demonstração acadêmica. Os registros podem ser removidos a qualquer momento pelo botão &quot;Limpar Dados de Demonstração&quot; após a apresentação.
       </div>
     </div>
   )
