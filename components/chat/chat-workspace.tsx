@@ -82,6 +82,11 @@ export function ChatWorkspace({ mode = "dashboard" }: ChatWorkspaceProps) {
   const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const lastTypingSentRef = useRef<number>(0)
   const roomChannelRef = useRef<ReturnType<ReturnType<typeof createClient>["channel"]> | null>(null)
+  const conversaAtivaIdRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    conversaAtivaIdRef.current = conversaAtivaId
+  }, [conversaAtivaId])
 
   const conversaAtiva = useMemo(
     () => conversas.find((c) => c.id === conversaAtivaId) || null,
@@ -477,8 +482,9 @@ export function ChatWorkspace({ mode = "dashboard" }: ChatWorkspaceProps) {
     if (tabelaAusente || !ctx?.uid) return
 
     const supabase = createClient()
+    const channelName = `foodcycle-chat-global-${Date.now()}-${Math.random().toString(36).slice(2)}`
     const channel = supabase
-      .channel("foodcycle-chat-global")
+      .channel(channelName)
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "chat_conversas" },
@@ -495,7 +501,7 @@ export function ChatWorkspace({ mode = "dashboard" }: ChatWorkspaceProps) {
 
           carregarConversas(ctx)
 
-          if (novaMsg.conversa_id === conversaAtivaId) {
+          if (novaMsg.conversa_id === conversaAtivaIdRef.current) {
             setMensagens((prev) => {
               if (prev.some((m) => m.id === novaMsg.id)) return prev
               return [...prev, novaMsg]
@@ -521,7 +527,7 @@ export function ChatWorkspace({ mode = "dashboard" }: ChatWorkspaceProps) {
         { event: "UPDATE", schema: "public", table: "chat_mensagens" },
         (payload) => {
           const atualizada = payload.new as ChatMensagem
-          if (!atualizada || atualizada.conversa_id !== conversaAtivaId) return
+          if (!atualizada || atualizada.conversa_id !== conversaAtivaIdRef.current) return
           setMensagens((prev) => prev.map((m) => (m.id === atualizada.id ? atualizada : m)))
         }
       )
@@ -532,7 +538,7 @@ export function ChatWorkspace({ mode = "dashboard" }: ChatWorkspaceProps) {
     return () => {
       supabase.removeChannel(channel)
     }
-  }, [tabelaAusente, ctx, conversaAtivaId, carregarConversas, scrollToBottom])
+  }, [tabelaAusente, ctx, carregarConversas, scrollToBottom])
 
   // Canal Realtime por sala para indicador "digitando..." e broadcast imediato
   useEffect(() => {

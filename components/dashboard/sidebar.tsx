@@ -79,8 +79,10 @@ export function DashboardSidebar() {
   }, [])
 
   useEffect(() => {
+    let cancelled = false
     const supabase = createClient()
     let channel: ReturnType<typeof supabase.channel> | null = null
+    let currentUid: string | null = null
 
     const carregarBadgeChat = async (uid: string) => {
       try {
@@ -89,7 +91,7 @@ export function DashboardSidebar() {
           .select("id", { count: "exact", head: true })
           .eq("lida", false)
           .neq("remetente_id", uid)
-        if (!error && typeof count === "number") {
+        if (!cancelled && !error && typeof count === "number") {
           setNaoLidasChat(count)
         }
       } catch {
@@ -98,12 +100,16 @@ export function DashboardSidebar() {
     }
 
     supabase.auth.getUser().then(async ({ data: { user } }) => {
-      if (!user) return
+      if (cancelled || !user) return
+      currentUid = user.id
+
       const { data } = await supabase
         .from("profiles")
         .select("nome, tipo")
         .eq("id", user.id)
         .maybeSingle()
+
+      if (cancelled) return
 
       const isMaster = user.email?.toLowerCase() === ADMIN_MASTER_EMAIL.toLowerCase()
       const hasAdmin = data?.tipo === "admin"
@@ -116,20 +122,48 @@ export function DashboardSidebar() {
 
       carregarBadgeChat(user.id)
 
+      const channelName = `sidebar-chat-badge-${Date.now()}-${Math.random().toString(36).slice(2)}`
       channel = supabase
-        .channel("sidebar-chat-badge")
+        .channel(channelName)
         .on(
           "postgres_changes",
           { event: "*", schema: "public", table: "chat_mensagens" },
           () => {
-            carregarBadgeChat(user.id)
+            if (currentUid) carregarBadgeChat(currentUid)
           }
         )
         .subscribe()
     })
 
     return () => {
-      if (channel) supabase.removeChannel(channel)
+      cancelled = true
+      if (channel) {
+        supabase.removeChannel(channel)
+      }
+    }
+  }, [])
+
+  // Atualiza contagem ao navegar entre páginas (ex: ao entrar/sair do chat)
+  useEffect(() => {
+    let cancelled = false
+    const supabase = createClient()
+    supabase.auth.getUser().then(async ({ data: { user } }) => {
+      if (cancelled || !user) return
+      try {
+        const { count, error } = await supabase
+          .from("chat_mensagens")
+          .select("id", { count: "exact", head: true })
+          .eq("lida", false)
+          .neq("remetente_id", user.id)
+        if (!cancelled && !error && typeof count === "number") {
+          setNaoLidasChat(count)
+        }
+      } catch {
+        // Silencioso
+      }
+    })
+    return () => {
+      cancelled = true
     }
   }, [pathname])
 
