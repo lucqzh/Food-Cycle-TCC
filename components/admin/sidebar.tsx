@@ -22,6 +22,7 @@ import {
   Sun,
   Moon,
   Database,
+  MessageSquare,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { useState, useEffect } from "react"
@@ -58,6 +59,11 @@ const adminNavItems = [
     title: "Entregas & Logística",
     href: "/admin/entregas",
     icon: Truck,
+  },
+  {
+    title: "Chat de Entregas",
+    href: "/admin/chat",
+    icon: MessageSquare,
   },
   {
     title: "Usuários & Acessos",

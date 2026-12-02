@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import Link from "next/link"
 import { createClient } from "@/lib/supabase/client"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -16,7 +17,8 @@ import {
   Inbox,
   Truck,
   Sparkles,
-  ArrowRight
+  ArrowRight,
+  MessageSquare
 } from "lucide-react"
 
 interface SolicitacaoItem {
@@ -393,6 +395,22 @@ export default function SolicitacoesPage() {
 
                 {/* Ações */}
                 <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-emerald-950/60">
+                  {doacao && (
+                    <Button
+                      asChild
+                      size="sm"
+                      variant="outline"
+                      className="h-9 border-emerald-700/60 bg-emerald-950/40 text-emerald-300 hover:bg-emerald-900/50 hover:text-white text-xs cursor-pointer"
+                    >
+                      <Link
+                        href={`/dashboard/chat?solicitacaoId=${item.id}&doacaoId=${doacao.id}&empresaId=${doacao.empresa_id}&instituicaoId=${item.instituicao_id}`}
+                      >
+                        <MessageSquare className="h-3.5 w-3.5 mr-1.5" />
+                        Combinar Entrega (Chat)
+                      </Link>
+                    </Button>
+                  )}
+
                   {isEmpresa && item.status === "pendente" && doacao && (
                     <>
                       <Button

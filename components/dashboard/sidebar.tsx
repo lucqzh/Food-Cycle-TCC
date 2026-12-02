@@ -17,7 +17,8 @@ import {
   ShieldCheck,
   ChevronRight,
   Sun,
-  Moon
+  Moon,
+  MessageSquare
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { useEffect, useState } from "react"
@@ -42,6 +43,11 @@ const menuItems = [
     icon: ClipboardList
   },
   {
+    title: "Chat de Entregas",
+    href: "/dashboard/chat",
+    icon: MessageSquare
+  },
+  {
     title: "Histórico de Entregas",
     href: "/dashboard/historico",
     icon: History
@@ -58,6 +64,7 @@ export function DashboardSidebar() {
   const router = useRouter()
   const [mobileOpen, setMobileOpen] = useState(false)
   const [isAdmin, setIsAdmin] = useState(false)
+  const [naoLidasChat, setNaoLidasChat] = useState(0)
   const [profile, setProfile] = useState<{ nome: string; email: string }>({
     nome: "Usuário",
     email: "",
@@ -73,6 +80,23 @@ export function DashboardSidebar() {
 
   useEffect(() => {
     const supabase = createClient()
+    let channel: ReturnType<typeof supabase.channel> | null = null
+
+    const carregarBadgeChat = async (uid: string) => {
+      try {
+        const { count, error } = await supabase
+          .from("chat_mensagens")
+          .select("id", { count: "exact", head: true })
+          .eq("lida", false)
+          .neq("remetente_id", uid)
+        if (!error && typeof count === "number") {
+          setNaoLidasChat(count)
+        }
+      } catch {
+        // Silencioso caso a migração de chat ainda não tenha sido aplicada
+      }
+    }
+
     supabase.auth.getUser().then(async ({ data: { user } }) => {
       if (!user) return
       const { data } = await supabase
@@ -89,8 +113,25 @@ export function DashboardSidebar() {
         nome: data?.nome || user.email?.split("@")[0] || "Usuário",
         email: user.email || "",
       })
+
+      carregarBadgeChat(user.id)
+
+      channel = supabase
+        .channel("sidebar-chat-badge")
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "chat_mensagens" },
+          () => {
+            carregarBadgeChat(user.id)
+          }
+        )
+        .subscribe()
     })
-  }, [])
+
+    return () => {
+      if (channel) supabase.removeChannel(channel)
+    }
+  }, [pathname])
 
   const handleLogout = async () => {
     const supabase = createClient()
@@ -183,7 +224,14 @@ export function DashboardSidebar() {
                   )} />
                   <span>{item.title}</span>
                 </div>
-                {isActive && <ChevronRight className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />}
+                <div className="flex items-center gap-1.5">
+                  {item.href === "/dashboard/chat" && naoLidasChat > 0 && (
+                    <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-emerald-500 px-1.5 text-[10px] font-bold text-white">
+                      {naoLidasChat}
+                    </span>
+                  )}
+                  {isActive && <ChevronRight className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />}
+                </div>
               </Link>
             )
           })}

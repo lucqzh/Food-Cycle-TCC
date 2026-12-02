@@ -28,7 +28,8 @@ import {
   CheckCircle2,
   Sparkles,
   ArrowRight,
-  RefreshCw
+  RefreshCw,
+  MessageSquare
 } from "lucide-react"
 import Link from "next/link"
 
@@ -364,24 +365,37 @@ export default function DoacoesPage() {
                     </span>
                   </div>
 
-                  <Button
-                    className={`w-full h-10 font-bold text-xs cursor-pointer ${
-                      doacao.status === "disponivel"
-                        ? "bg-emerald-500 hover:bg-emerald-400 text-[#071B17]"
-                        : "bg-slate-800 text-slate-500 cursor-not-allowed"
-                    }`}
-                    onClick={() => handleSolicitar(doacao)}
-                    disabled={doacao.status !== "disponivel"}
-                  >
-                    {doacao.status === "disponivel" ? (
-                      <>
-                        Solicitar Este Lote
-                        <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
-                      </>
-                    ) : (
-                      `Status: ${doacao.status}`
-                    )}
-                  </Button>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <Button
+                      className={`w-full h-10 font-bold text-xs cursor-pointer ${
+                        doacao.status === "disponivel"
+                          ? "bg-emerald-500 hover:bg-emerald-400 text-[#071B17]"
+                          : "bg-slate-800 text-slate-500 cursor-not-allowed"
+                      }`}
+                      onClick={() => handleSolicitar(doacao)}
+                      disabled={doacao.status !== "disponivel"}
+                    >
+                      {doacao.status === "disponivel" ? (
+                        <>
+                          Solicitar Lote
+                          <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
+                        </>
+                      ) : (
+                        `Status: ${doacao.status}`
+                      )}
+                    </Button>
+
+                    <Button
+                      asChild
+                      variant="outline"
+                      className="w-full h-10 border-emerald-800/60 bg-emerald-950/30 text-emerald-300 hover:bg-emerald-900/40 hover:text-white font-semibold text-xs cursor-pointer"
+                    >
+                      <Link href={`/dashboard/chat?doacaoId=${doacao.id}&empresaId=${doacao.empresa_id}`}>
+                        <MessageSquare className="mr-1.5 h-3.5 w-3.5" />
+                        Chat Entrega
+                      </Link>
+                    </Button>
+                  </div>
                 </div>
               </div>
             )
